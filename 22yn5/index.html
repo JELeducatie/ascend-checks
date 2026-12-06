@@ -191,16 +191,19 @@ Minimum version required to store current data is: `+i+`.
   function renderStart(message = '') {
     app.innerHTML = `${header()}<section class="card"><h2>Welkom</h2>
       <p>${test.kind === 'kijkcheck' ? 'Beantwoord de vragen over het filmpje.' : 'Maak de vragen. Gebruik je schrift voor kladwerk.'} Aan het eind verschijnt een QR-code die je docent scant. Daarna zie je je uitslag en de uitleg.</p>
-      <label class="field" for="code">Jouw leerlingnummer of ASCEND-code</label>
-      <input id="code" class="code" maxlength="8" autocomplete="off" placeholder="bijv. 123456">
-      <p class="hint">Je leerlingnummer van school. Heb je een codestrookje gekregen, dan mag je ook die code gebruiken (twee letters en een cijfer).</p>
+      <label class="field" for="code">Jouw leerlingnummer (alleen de cijfers)</label>
+      <input id="code" class="code" maxlength="60" autocomplete="off" inputmode="text" placeholder="bijv. 123456">
+      <p class="hint">Je leerlingnummer zit in je schoolmail: <b>alleen de cijfers</b> na de letters. Is je mail bijvoorbeeld <i>ab123456@…</i>, dan typ je <b>123456</b>. Heb je een codestrookje gekregen, dan mag je ook die code gebruiken (twee letters en een cijfer).</p>
       <div class="error" id="err">${esc(message)}</div>
       <button class="primary" id="start">Start</button></section>`;
     const input = document.getElementById('code');
     input.focus();
     const go = () => {
-      const code = input.value.trim().toUpperCase();
-      if (!CODE_RE.test(code)) { document.getElementById('err').textContent = 'Vul je leerlingnummer in, of je code van twee letters en een cijfer.'; return; }
+      // Wie toch letters of de hele schoolmail typt: alleen het cijfergedeelte telt
+      let code = input.value.trim().toUpperCase().replace(/\s+/g, '');
+      const fromMail = code.split('@')[0].match(/^[A-Z.]*?(\d{4,8})$/);
+      if (!CODE_RE.test(code) && fromMail) { code = fromMail[1]; input.value = code; }
+      if (!CODE_RE.test(code)) { document.getElementById('err').textContent = 'Typ alleen de cijfers van je leerlingnummer (zonder letters), of je code van twee letters en een cijfer.'; return; }
       state = load(code) || { code, version: E.versionFor(code, test.id, test.allowed), answers: [], rows: [], finished: false, unlocked: false };
       save();
       state.unlocked ? renderResult() : state.finished ? renderQr() : renderQuestions();
