@@ -74,7 +74,7 @@ table.freq{border-collapse:collapse;margin:6px 0 14px}table.freq td,table.freq t
   // "€ 1 234,50" → 1234.5 ; ongeldige invoer → null
   function parseNumber(text) {
     if (text == null) return null;
-    let value = String(text).trim().replace(/[€%\s ]/g, '');
+    let value = String(text).trim().replace(/[−–]/g, '-').replace(/[€%\s ]/g, '');
     if (!value) return null;
     if (/^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(value)) value = value.replace(/\./g, '');
     value = value.replace(',', '.');
@@ -374,7 +374,9 @@ Minimum version required to store current data is: `+i+`.
     const result = E.score(test, state.version, list.map((q, index) => state.answers[index] || ''));
     const passText = test.kind === 'kijkcheck'
       ? (state.decision === 'V' ? (result.total >= 3 ? 'Kijkcheck gehaald!' : 'Je docent geeft je de punten. Kijk hieronder wat je nog kunt leren.') : 'Nog niet gehaald: bekijk het filmpje nog eens.')
-      : (result.total >= 4 ? 'Gehaald!' : 'Nog niet gehaald: oefen en doe de herkansing.');
+      : test.kind === 'verdieping'
+        ? (result.total >= 4 ? 'Verdieping gehaald: bonuspunten!' : 'Nog niet gehaald. Knap dat je de verdieping hebt geprobeerd!')
+        : (result.total >= 4 ? 'Gehaald!' : (test.kind === 'herkansing' ? 'Nog niet gehaald: vraag je team om hulp en oefen nog eens.' : 'Nog niet gehaald: oefen en doe de herkansing.'));
     app.innerHTML = `${header()}<section class="card score"><div class="ring">${result.total}/${result.max}</div><div><h2>${esc(passText)}</h2><p class="hint">Code ${esc(state.code)}. Je score staat al in ASCEND.</p></div></section>
       ${list.map((question, index) => {
         const ok = result.correct[index];
