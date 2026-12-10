@@ -9,6 +9,7 @@
   const ROUND = 8;
   const PTS = { ster: 2, expertSter: 3, dagdoel: 1, herstel: 2, eersteKeer: 2 };
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const pick = (list) => list[Math.floor(Math.random() * list.length)];
   const fnv = (text) => { let h = 0x811c9dc5; for (let i = 0; i < text.length; i += 1) { h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h >>> 0; };
   const hex4 = (value) => (value & 0xffff).toString(16).padStart(4, '0');
   const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -140,9 +141,9 @@
 
   // ---------- schermen ----------
   const stars = (count, max = 3) => Array.from({ length: max }, (_, index) => `<span class="star ${index < count ? 'on' : ''}">★</span>`).join('');
-  const header = (back) => `<header class="top">${back ? `<button class="ghost back" data-go="${back}">← Terug</button>` : '<span class="logo">A</span>'}
-    <div class="who"><b>ASCEND · oefenen H4</b><small>${state ? `Code ${esc(state.code)} · ${esc(NIVEAUS[state.niveau])}` : 'Klas 1'}</small></div>
-    ${state ? `<div class="pts"><b>${totalPoints()}</b><small>punten</small></div>` : ''}</header>`;
+  const header = (back) => `<header class="top">${back ? `<button class="ghost back" data-go="${back}">← ${back === 'kaart' ? 'Kaart' : 'Terug'}</button>` : '<span class="logo">✦</span>'}
+    <div class="who"><b>Getaleiland</b><small>${state ? `${esc(state.code)} · ${esc(NIVEAUS[state.niveau])}` : 'ASCEND · H4 klas 1'}</small></div>
+    ${state ? `<div class="pts"><span>⭐</span><b>${totalPoints()}</b></div>` : ''}</header>`;
 
   function renderStart(message = '') {
     app.innerHTML = `${header()}<section class="card hero"><h1>Oefenen met H4</h1>
@@ -231,23 +232,32 @@
     const tags = [gs.best === 3 && !game.expert ? '<span class="badge">🏅 coach</span>' : '', gs.eersteKeer ? '<span class="badge">⚡ in één keer</span>' : ''].join('');
     return `<div class="game card ${game.expert ? 'expert' : ''} ${locked ? 'locked' : ''}"><span class="icon">${locked ? '🔒' : game.icoon}</span><div><strong>${esc(game.titel)} ${tags}</strong>
       <small>${locked ? 'Gaat open als je bij alle minigames hierboven 3 sterren hebt.' : `${esc(game.leerdoel)} · ${gs.rondes} ${gs.rondes === 1 ? 'ronde' : 'rondes'}${game.expert ? ` · ${PTS.expertSter} punten per ster` : ''}`}</small><div class="stars">${stars(gs.best)}</div></div>
-      ${locked ? '' : `<div class="game-buttons"><button class="ghost" data-uitleg="${gameId}">Uitleg</button><button class="primary" data-play="${gameId}">Speel</button></div>`}</div>`;
+      ${locked ? '' : `<div class="game-buttons"><button class="ghost" data-uitleg="${gameId}">${game.film ? '🎬 Uitleg' : 'Uitleg'}</button><button class="primary" data-play="${gameId}">Speel ▶</button></div>`}</div>`;
   }
 
   function renderWorld(worldId) {
     const world = worlds().find((item) => item.id === worldId);
     if (!world) return renderMap();
     current.world = world;
-    app.innerHTML = `${header('kaart')}<section class="card world-head" style="--w:${world.kleur}">${wezenImg(world, 'groot')}<span class="nr">§ ${world.nr} · ${esc(WEZENS[world.wezen]?.gebied || '')}</span><h1>${esc(world.titel)}</h1>
+    app.innerHTML = `${header('kaart')}<section class="card world-head" style="--w:${world.kleur};--bg:url(img/getaleiland.webp);--bx:${WEZENS[world.wezen]?.x ?? 50}%;--by:${WEZENS[world.wezen]?.y ?? 50}%">${wezenImg(world, 'groot')}<span class="nr">§ ${world.nr} · ${esc(WEZENS[world.wezen]?.gebied || '')}</span><h1>${esc(world.titel)}</h1>
       <p class="stage-text">${esc(stageText(world))}</p>
-      <p>Per minigame verdien je tot 3 sterren (${PTS.ster} punten per ster). Lees eerst de uitleg en speel dan een ronde van ${ROUND} sommen. Drie sterren overal? Dan gaat het expertlevel open.</p>
+      <p class="hint">Per minigame tot 3 sterren (${PTS.ster} punten per ster). Overal 3 sterren? Dan gaat het expertlevel open.</p>
       <span class="bar"><i style="width:${Math.round(worldPoints(world) / worldMax(world) * 100)}%"></i></span><small>${worldPoints(world)} van ${worldMax(world)} punten</small></section>
       ${adviceFor(world)}
-      <section class="games">${world.games.map((gameId) => gameRow(world, gameId)).join('')}${world.expert ? gameRow(world, world.expert) : ''}</section>`;
+      <section class="games" style="--w:${world.kleur}">${world.games.map((gameId) => gameRow(world, gameId)).join('')}${world.expert ? gameRow(world, world.expert) : ''}</section>`;
   }
 
+  let stopFilm = null;
   function renderUitleg(gameId, then) {
     const game = GAMES[gameId]; const u = game.uitleg;
+    const film = game.film ? (Array.isArray(game.film) ? game.film : game.film[state.niveau.slice(1)] || game.film.HV) : null;
+    if (film && window.OefenFilm) {
+      app.innerHTML = `${header(`wereld:${current.world.id}`)}<section class="paneel film-paneel" id="film"></section>
+        <details class="paneel spiek"><summary>📝 Spiekbriefje: ${esc(u.titel)}</summary><ol>${u.stappen.map((step) => `<li>${esc(step)}</li>`).join('')}</ol>
+        ${u.voorbeeld ? `<div class="example"><b>Voorbeeld</b> ${esc(u.voorbeeld)}</div>` : ''}${u.valkuil ? `<div class="trap"><b>Let op</b> ${esc(u.valkuil)}</div>` : ''}</details>`;
+      stopFilm = window.OefenFilm.speel(document.getElementById('film'), film, { titel: game.titel, klaarTekst: 'Ik ga oefenen', klaar: () => startGame(gameId, true, true) });
+      return;
+    }
     app.innerHTML = `${header(`wereld:${current.world.id}`)}<section class="card uitleg"><span class="icon">${game.icoon}</span><h1>${esc(u.titel)}</h1>
       <ol>${u.stappen.map((step) => `<li>${esc(step)}</li>`).join('')}</ol>
       ${u.voorbeeld ? `<div class="example"><b>Voorbeeld</b><br>${esc(u.voorbeeld)}</div>` : ''}
@@ -262,10 +272,11 @@
     nul: 'op één decimaal schrijf je ook de nul: 8,0.', plek: 'zoek eerst de goede plek (welk cijfer).', cijfer: 'geef de waarde, niet alleen het cijfer.', grens: 'let goed op de grenzen.', expert: 'bedenk eerst een aanpak en schrijf tussenstappen op.' };
   const FOUTNAAM = { langer: 'langer is groter', vergelijk: 'vergelijken', richting: 'verkeerde kant op', plaatsen: 'aantal plaatsen', nullen: 'nullen vergeten', afknippen: 'afknippen', nul: 'nul vergeten', plek: 'verkeerde plek', cijfer: 'cijfer i.p.v. waarde', grens: 'grens', expert: 'aanpak' };
 
-  function startGame(gameId, skipHelp = false) {
+  function startGame(gameId, skipHelp = false, filmGezien = false) {
+    if (stopFilm) { stopFilm(); stopFilm = null; }
     current.gameId = gameId; current.game = GAMES[gameId]; current.index = 0; current.correct = 0; current.fouten = {}; current.total = current.game.vragen || ROUND;
     const gs = gameState(current.world.id, gameId);
-    if (!gs.rondes && !gs.uitlegGezien) { gs.uitlegGezien = true; save(); renderUitleg(gameId, 'play'); return; }
+    if (!filmGezien && !gs.rondes && !gs.uitlegGezien) { gs.uitlegGezien = true; save(); renderUitleg(gameId, 'play'); return; }
     // Samenwerken: liep je hier vast? Wie heeft je geholpen?
     const helped = state.helpers.some((h) => h.slot === slot(current.world.id, gameId));
     if (!skipHelp && !current.game.expert && gs.rondes >= 1 && gs.best <= 1 && !helped) return renderHelpVraag();
@@ -303,11 +314,18 @@
     } else {
       body = `<div class="answer-row"><input id="answer" inputmode="decimal" autocomplete="off" placeholder="jouw antwoord" ${current.answered ? 'disabled' : ''}><button class="primary" id="check" ${current.answered ? 'disabled' : ''}>Controleer</button></div>`;
     }
+    const uitw = feedback && !feedback.goed && current.game.uitwerking ? current.game.uitwerking(v) : null;
     const fb = feedback ? (feedback.goed
-      ? `<div class="feedback good"><b>Goed!</b></div>`
-      : `<div class="feedback bad"><b>Nog niet.</b><p>${esc(feedback.uitleg)}</p><p>Het goede antwoord: <b>${esc(v.soort === 'volgorde' ? v.antwoord.join('  <  ') : v.toon)}</b></p><button class="primary" id="next">Volgende som</button></div>`) : '';
-    app.innerHTML = `${header(`wereld:${current.world.id}`)}<section class="card play ${current.game.expert ? 'expert' : ''}"><div class="play-head"><span class="icon">${current.game.icoon}</span><strong>${esc(current.game.titel)}</strong><span class="dots">${dots}</span></div>
-      <p class="question">${esc(v.tekst)}</p>${body}<div class="error" id="err"></div>${fb}</section>`;
+      ? `<div class="feedback good"><b>${pick(['Goed!', 'Top!', 'Raak!', 'Yes!', 'Precies!'])}</b></div>`
+      : `<div class="feedback bad"><div class="fout-kop"><b>Nog niet</b><span>Het goede antwoord: <b>${esc(v.soort === 'volgorde' ? v.antwoord.join(' < ') : v.toon)}</b></span></div>
+        <p class="wat-mis">💡 ${esc(feedback.uitleg)}</p>
+        ${uitw ? `<div class="uitwerking"><h3>Zo pak je het aan</h3>${uitw.vis && window.OefenFilm ? `<div class="film-beeld mini">${window.OefenFilm.beeld(uitw.vis, 99, -1)}</div>` : ''}<ol>${uitw.stappen.map((step) => `<li>${esc(step)}</li>`).join('')}</ol></div>` : ''}
+        <div class="row"><button class="spel-knop" id="next">Volgende som →</button>${current.game.film ? `<button class="ghost" data-uitleg="${current.gameId}">🎬 Uitleg opnieuw</button>` : ''}</div></div>`) : '';
+    const mood = feedback ? (feedback.goed ? 'blij' : 'oei') : '';
+    app.innerHTML = `${header(`wereld:${current.world.id}`)}<section class="paneel play ${current.game.expert ? 'expert' : ''}" style="--w:${current.world.kleur}"><div class="play-head"><span class="icon">${current.game.icoon}</span><strong>${esc(current.game.titel)}</strong><span class="score">✔ ${current.correct}</span></div>
+      <div class="voortgang">${dots}</div>
+      <div class="arena"><div class="maatje ${mood}">${wezenImg(current.world)}</div><div class="vraagvak"><p class="question">${esc(v.tekst)}</p>${body}<div class="error" id="err"></div></div></div>${fb}</section>`;
+    if (uitw && window.OefenFilm) window.OefenFilm.beweeg(app);
     const input = document.getElementById('answer');
     if (input && !current.answered) { input.focus(); input.addEventListener('keydown', (event) => { if (event.key === 'Enter') check(); }); document.getElementById('check').addEventListener('click', check); }
     app.querySelectorAll('[data-chip]').forEach((button) => button.addEventListener('click', () => {
@@ -407,6 +425,7 @@
 
   // ---------- navigatie ----------
   app.addEventListener('click', (event) => {
+    if (stopFilm && event.target.closest('[data-go],[data-world]')) { stopFilm(); stopFilm = null; }
     const go = event.target.closest('[data-go]')?.dataset.go;
     if (go === 'kaart') return renderMap();
     if (go === 'scan') return renderScan();
